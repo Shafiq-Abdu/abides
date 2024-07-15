@@ -134,7 +134,8 @@ symbols = { 'JPM' : { 'r_bar' : 1e5, 'kappa' : 1.67e-12, 'agent_kappa' : 1.67e-1
 kernel = Kernel("Base Kernel", random_state = np.random.RandomState(seed=np.random.randint(low=0,high=2**32, dtype='uint64')))
 
 ### Obtain random state for whatever latency model will be used.
-latency_rstate = np.random.RandomState(seed=np.random.randint(low=0,high=2**32))
+latency_rstate = np.random.RandomState(seed=np.random.randint(low=0, high=2**32, dtype=np.uint32))
+
 
 
 

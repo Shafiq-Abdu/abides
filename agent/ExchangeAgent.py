@@ -17,9 +17,10 @@ warnings.simplefilter(action='ignore', category=UserWarning)
 
 import pandas as pd
 pd.set_option('display.max_rows', 500)
-
+import pandas as pd
+# from pandas.api.types import SparseDtype
 from copy import deepcopy
-
+import re
 
 class ExchangeAgent(FinancialAgent):
 
@@ -88,27 +89,29 @@ class ExchangeAgent(FinancialAgent):
 
   # The exchange agent overrides this to additionally log the full depth of its
   # order books for the entire day.
-  def kernelTerminating (self):
+  def kernelTerminating(self):
     super().kernelTerminating()
 
-    # If the oracle supports writing the fundamental value series for its
-    # symbols, write them to disk.
+    # If the oracle supports writing the fundamental value series for its symbols, write them to disk.
     if hasattr(self.oracle, 'f_log'):
-      for symbol in self.oracle.f_log:
-        dfFund = pd.DataFrame(self.oracle.f_log[symbol])
-        if not dfFund.empty:
-          dfFund.set_index('FundamentalTime', inplace=True)
-          self.writeLog(dfFund, filename='fundamental_{}'.format(symbol))
-          log_print("Fundamental archival complete.")
+        for symbol in self.oracle.f_log:
+            dfFund = pd.DataFrame(self.oracle.f_log[symbol])
+            if not dfFund.empty:
+                dfFund.set_index('FundamentalTime', inplace=True)
+                filename = self.sanitize_filename(f'fundamental_{symbol}')
+                self.writeLog(dfFund, filename=filename)
+                log_print("Fundamental archival complete.")
+                
     if self.book_freq is None: return
     else:
-      # Iterate over the order books controlled by this exchange.
-      for symbol in self.order_books:
-        start_time = dt.datetime.now()
-        self.logOrderBookSnapshots(symbol)
-        end_time = dt.datetime.now()
-        print("Time taken to log the order book: {}".format(end_time - start_time))
-        print("Order book archival complete.")
+        # Iterate over the order books controlled by this exchange.
+        for symbol in self.order_books:
+            start_time = dt.datetime.now()
+            self.logOrderBookSnapshots(symbol)
+            end_time = dt.datetime.now()
+            print("Time taken to log the order book: {}".format(end_time - start_time))
+            print("Order book archival complete.")
+
 
   def receiveMessage(self, currentTime, msg):
     super().receiveMessage(currentTime, msg)
@@ -316,99 +319,114 @@ class ExchangeAgent(FinancialAgent):
                                               "exchange_ts": self.currentTime}))
           self.subscription_dict[agent_id][symbol][2] = orderbook_last_update
 
+
+
+  def sanitize_filename(self, filename):
+      # Remove or replace characters that are not allowed in Windows filenames
+      sanitized = re.sub(r'[<>:"/\\|?*]', '_', filename)
+    # Replace spaces and special characters
+      sanitized = re.sub(r'[^\w\s-]', '_', sanitized)
+      sanitized = re.sub(r'\s+', '_', sanitized)
+      return sanitized
+
   def logOrderBookSnapshots(self, symbol):
     """
-    Log full depth quotes (price, volume) from this order book at some pre-determined frequency. Here we are looking at
-    the actual log for this order book (i.e. are there snapshots to export, independent of the requested frequency).
+    Log full depth quotes (price, volume) from this order book at some pre-determined frequency.
+    Here we are looking at the actual log for this order book (i.e. are there snapshots to export,
+    independent of the requested frequency).
     """
     def get_quote_range_iterator(s):
-      """ Helper method for order book logging. Takes pandas Series and returns python range() from first to last
-          element.
-      """
-      forbidden_values = [0, 19999900] # TODO: Put constant value in more sensible place!
-      quotes = sorted(s)
-      for val in forbidden_values:
-        try: quotes.remove(val)
-        except ValueError:
-          pass
-      return quotes
+        """ Helper method for order book logging. Takes pandas Series and returns python range()
+        from first to last element.
+        """
+        forbidden_values = [0, 19999900]  # TODO: Put constant value in more sensible place!
+        quotes = sorted(s)
+        for val in forbidden_values:
+            try: quotes.remove(val)
+            except ValueError:
+                pass
+        return quotes
 
     book = self.order_books[symbol]
 
     if book.book_log:
 
-      print("Logging order book to file...")
-      dfLog = book.book_log_to_df()
-      dfLog.set_index('QuoteTime', inplace=True)
-      dfLog = dfLog[~dfLog.index.duplicated(keep='last')]
-      dfLog.sort_index(inplace=True)
-
-      if str(self.book_freq).isdigit() and int(self.book_freq) == 0:  # Save all possible information
-        # Get the full range of quotes at the finest possible resolution.
-        quotes = get_quote_range_iterator(dfLog.columns.unique())
-
-        # Restructure the log to have multi-level rows of all possible pairs of time and quote
-        # with volume as the only column.
-        if not self.wide_book:
-          filledIndex = pd.MultiIndex.from_product([dfLog.index, quotes], names=['time', 'quote'])
-          dfLog = dfLog.stack()
-          dfLog = dfLog.reindex(filledIndex)
-
-        filename = f'ORDERBOOK_{symbol}_FULL'
-
-      else:  # Sample at frequency self.book_freq
-        # With multiple quotes in a nanosecond, use the last one, then resample to the requested freq.
-        dfLog = dfLog.resample(self.book_freq).ffill()
+        print("Logging order book to file...")
+        dfLog = book.book_log_to_df()
+        dfLog.set_index('QuoteTime', inplace=True)
+        dfLog = dfLog[~dfLog.index.duplicated(keep='last')]
         dfLog.sort_index(inplace=True)
 
-        # Create a fully populated index at the desired frequency from market open to close.
-        # Then project the logged data into this complete index.
-        time_idx = pd.date_range(self.mkt_open, self.mkt_close, freq=self.book_freq, closed='right')
-        dfLog = dfLog.reindex(time_idx, method='ffill')
-        dfLog.sort_index(inplace=True)
+        if str(self.book_freq).isdigit() and int(self.book_freq) == 0:  # Save all possible information
+            # Get the full range of quotes at the finest possible resolution.
+            quotes = get_quote_range_iterator(dfLog.columns.unique())
 
+            # Restructure the log to have multi-level rows of all possible pairs of time and quote
+            # with volume as the only column.
+            if not self.wide_book:
+                filledIndex = pd.MultiIndex.from_product([dfLog.index, quotes], names=['time', 'quote'])
+                dfLog = dfLog.stack()
+                dfLog = dfLog.reindex(filledIndex)
+
+            filename = self.sanitize_filename(f'ORDERBOOK_{symbol}_FULL')
+
+        else:  # Sample at frequency self.book_freq
+            # With multiple quotes in a nanosecond, use the last one, then resample to the requested freq.
+            dfLog = dfLog.resample(self.book_freq).ffill()
+            dfLog.sort_index(inplace=True)
+
+            # Create a fully populated index at the desired frequency from market open to close.
+            # Then project the logged data into this complete index.
+            time_idx = pd.date_range(self.mkt_open, self.mkt_close, freq=self.book_freq, closed='right')
+            dfLog = dfLog.reindex(time_idx, method='ffill')
+            dfLog.sort_index(inplace=True)
+
+            if not self.wide_book:
+                dfLog = dfLog.stack()
+                dfLog.sort_index(inplace=True)
+
+                # Get the full range of quotes at the finest possible resolution.
+                quotes = get_quote_range_iterator(dfLog.index.get_level_values(1).unique())
+
+                # Restructure the log to have multi-level rows of all possible pairs of time and quote
+                # with volume as the only column.
+                filledIndex = pd.MultiIndex.from_product([time_idx, quotes], names=['time', 'quote'])
+                dfLog = dfLog.reindex(filledIndex)
+
+            filename = self.sanitize_filename(f'ORDERBOOK_{symbol}_FREQ_{self.book_freq}')
+
+        # Final cleanup
         if not self.wide_book:
-          dfLog = dfLog.stack()
-          dfLog.sort_index(inplace=True)
+            dfLog.rename('Volume')
+            df = pd.DataFrame(index=dfLog.index, dtype=pd.SparseDtype("float", 0))
+            df['Volume'] = dfLog
+        else:
+            df = dfLog
+            df = df.reindex(sorted(df.columns), axis=1)
 
-          # Get the full range of quotes at the finest possible resolution.
-          quotes = get_quote_range_iterator(dfLog.index.get_level_values(1).unique())
+        # Archive the order book snapshots directly to a file named with the symbol, rather than
+        # to the exchange agent log.
+        self.writeLog(df, filename=filename)
+        print("Order book logging complete!")
 
-          # Restructure the log to have multi-level rows of all possible pairs of time and quote
-          # with volume as the only column.
-          filledIndex = pd.MultiIndex.from_product([time_idx, quotes], names=['time', 'quote'])
-          dfLog = dfLog.reindex(filledIndex)
 
-        filename = f'ORDERBOOK_{symbol}_FREQ_{self.book_freq}'
-
-      # Final cleanup
-      if not self.wide_book:
-        dfLog.rename('Volume')
-        df = pd.SparseDataFrame(index=dfLog.index)
-        df['Volume'] = dfLog
-      else:
-        df = dfLog
-        df = df.reindex(sorted(df.columns), axis=1)
-
-      # Archive the order book snapshots directly to a file named with the symbol, rather than
-      # to the exchange agent log.
-      self.writeLog(df, filename=filename)
-      print("Order book logging complete!")
-
+  
   def sendMessage (self, recipientID, msg):
-    # The ExchangeAgent automatically applies appropriate parallel processing pipeline delay
-    # to those message types which require it.
-    # TODO: probably organize the order types into categories once there are more, so we can
-    # take action by category (e.g. ORDER-related messages) instead of enumerating all message
-    # types to be affected.
-    if msg.body['msg'] in ['ORDER_ACCEPTED', 'ORDER_CANCELLED', 'ORDER_EXECUTED']:
-      # Messages that require order book modification (not simple queries) incur the additional
-      # parallel processing delay as configured.
-      super().sendMessage(recipientID, msg, delay = self.pipeline_delay)
-      if self.log_orders: self.logEvent(msg.body['msg'], msg.body['order'].to_dict())
-    else:
-      # Other message types incur only the currently-configured computation delay for this agent.
-      super().sendMessage(recipientID, msg)
+      # The ExchangeAgent automatically applies appropriate parallel processing pipeline delay
+      # to those message types which require it.
+      # TODO: probably organize the order types into categories once there are more, so we can
+      # take action by category (e.g. ORDER-related messages) instead of enumerating all message
+      # types to be affected.
+      if msg.body['msg'] in ['ORDER_ACCEPTED', 'ORDER_CANCELLED', 'ORDER_EXECUTED']:
+        # Messages that require order book modification (not simple queries) incur the additional
+        # parallel processing delay as configured.
+        super().sendMessage(recipientID, msg, delay = self.pipeline_delay)
+        if self.log_orders: self.logEvent(msg.body['msg'], msg.body['order'].to_dict())
+      else:
+        # Other message types incur only the currently-configured computation delay for this agent.
+        super().sendMessage(recipientID, msg)
+
+
 
   # Simple accessor methods for the market open and close times.
   def getMarketOpen(self):

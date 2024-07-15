@@ -1,7 +1,7 @@
 #!/bin/bash
 
-NUM_JOBS=48  # number of jobs to run in parallel, may need to reduce to satisfy computational constraints
-
+# NUM_JOBS=48  # number of jobs to run in parallel, may need to reduce to satisfy computational constraints
+NUM_JOBS=10 
 python -u abides.py -c rmsc03 -t ABM -d 20200603 -s 1234 -l rmsc03_two_hour
 
 cd util/plotting && python -u liquidity_telemetry.py ../../log/rmsc03_two_hour/EXCHANGE_AGENT.bz2 ../../log/rmsc03_two_hour/ORDERBOOK_ABM_FULL.bz2 \

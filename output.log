@@ -1,0 +1,19 @@
+=========================================================
+ABIDES: Agent-Based Interactive Discrete Event Simulation
+=========================================================
+
+Simulation Start Time: 2024-06-28 14:04:58.425941
+Configuration seed: 1234
+
+
+--- Simulation time: 2020-06-03 00:00:00, messages processed: 0, wallclock elapsed: 0 days 00:00:00 ---
+
+
+--- Simulation time: 2020-06-03 09:33:50.680284954, messages processed: 100000, wallclock elapsed: 0 days 00:00:07.531174 ---
+
+
+--- Simulation time: 2020-06-03 09:45:00.224137720, messages processed: 200000, wallclock elapsed: 0 days 00:00:17.008717 ---
+
+
+--- Simulation time: 2020-06-03 09:56:00.208770306, messages processed: 300000, wallclock elapsed: 0 days 00:00:29.467396 ---
+

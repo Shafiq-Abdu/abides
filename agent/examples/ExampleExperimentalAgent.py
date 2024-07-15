@@ -109,7 +109,7 @@ class ExampleExperimentalAgent(ExampleExperimentalAgentTemplate):
         :return:
         """
         super().receiveMessage(currentTime, msg)  # receives subscription market data
-        self.mid_price_history = self.mid_price_history.append(
+        self.mid_price_history = self.mid_price_history._append(
             pd.Series({'mid_price': self.getCurrentMidPrice()}, name=currentTime))
         self.mid_price_history.dropna(inplace=True)
 

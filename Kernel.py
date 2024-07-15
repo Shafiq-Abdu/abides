@@ -521,15 +521,34 @@ class Kernel:
 
 
   def writeSummaryLog (self):
-    path = os.path.join(".", "log", self.log_dir)
-    file = "summary_log.bz2"
+    # path = os.path.join(".", "log", self.log_dir)
+    # file = "summary_log.bz2"
 
-    if not os.path.exists(path):
-      os.makedirs(path)
+    # if not os.path.exists(path):
+    #   os.makedirs(path)
 
-    dfLog = pd.DataFrame(self.summaryLog)
+    # dfLog = pd.DataFrame(self.summaryLog)
 
-    dfLog.to_pickle(os.path.join(path, file), compression='bz2')
+    # dfLog.to_pickle(os.path.join(path, file), compression='bz2')
+      path = os.path.join(".", "log", self.log_dir)
+      file_bz2 = "summary_log.bz2"
+      file_csv = "summary_log.csv"
+
+      if not os.path.exists(path):
+          os.makedirs(path)
+
+      # Convert summary log to DataFrame
+      df_Log = pd.DataFrame(self.summaryLog)
+
+      # Save as bz2 pickle (original)
+      df_Log.to_pickle(os.path.join(path, file_bz2), compression="bz2")
+
+      # Convert to CSV
+      df_Log.to_csv(os.path.join(path, file_csv), index=False)
+
+      # Print paths for debugging
+      print(f"Summary log saved as bz2 pickle: {os.path.join(path, file_bz2)}")
+      print(f"Summary log saved as CSV: {os.path.join(path, file_csv)}")
 
 
   def updateAgentState (self, agent_id, state):
